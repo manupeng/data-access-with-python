@@ -27,5 +27,8 @@ COPY . .
 # 8. Comando por defecto. Esto se ejecutará si no especificas nada al lanzar el contenedor.
 # Por defecto, intentará ejecutar tu prueba de Sharding de Redis.
 # Puedes cambiar esto por cualquiera de tus otros scripts (.py)
-CMD ["python", "MongoReplicasetTest.py"]
+
+
+CMD ["python", "MongoShardingTest.py"]
+# CMD ["python", "MongoReplicasetTest.py"]
 # CMD ["python", "RedisShardingTest.py"]

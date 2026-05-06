@@ -1,0 +1,79 @@
+
+services:
+  # --- INFRASTRUCTURE ---
+  configsvr:
+    image: mongo:7.0
+    container_name: configsvr
+    command: [
+      "mongod",
+      "--configsvr",
+      "--replSet", "configReplSet",
+      "--port", "27017",
+      "--bind_ip_all"
+    ]
+
+  shard1:
+    image: mongo:7.0
+    container_name: shard1
+    command: [
+      "mongod",
+      "--shardsvr",
+      "--replSet", "shard1RS",
+      "--port", "27017",
+      "--bind_ip_all"
+    ]
+
+  shard2:
+    image: mongo:7.0
+    container_name: shard2
+    command: [
+      "mongod",
+      "--shardsvr",
+      "--replSet", "shard2RS",
+      "--port", "27017",
+      "--bind_ip_all"
+    ]
+
+  mongos:
+    image: mongo:7.0
+    container_name: mongos
+    depends_on:
+      - configsvr
+      - shard1
+      - shard2
+    command: [
+      "mongos",
+      "--configdb", "configReplSet/configsvr:27017",
+      "--bind_ip_all",
+      "--port", "27017"
+    ]
+    ports:
+      - "27018:27017"
+  # --- AUTOMATION STEP ---
+  cluster-setup:
+    image: mongo:7.0
+    container_name: cluster-setup
+    depends_on:
+      - mongos
+    entrypoint: >
+      bash -c "
+      echo 'Waiting for nodes...' && sleep 10;
+      mongosh --host configsvr:27017 --eval 'rs.initiate({_id: \"configReplSet\", configsvr: true, members: [{_id: 0, host: \"configsvr:27017\"}]})';
+      mongosh --host shard1:27017 --eval 'rs.initiate({_id: \"shard1RS\", members: [{_id: 0, host: \"shard1:27017\"}]})';
+      mongosh --host shard2:27017 --eval 'rs.initiate({_id: \"shard2RS\", members: [{_id: 0, host: \"shard2:27017\"}]})';
+      sleep 5;
+      mongosh --host mongos:27017 --eval 'sh.addShard(\"shard1RS/shard1:27017\"); sh.addShard(\"shard2RS/shard2:27017\"); sh.enableSharding(\"happylearning\"); sh.shardCollection(\"happylearning.employees\", { \"employeeId\": \"hashed\" })';
+      echo 'Cluster initialized!'
+      "
+  python-app:
+    build: .  # This tells Docker to use your Dockerfile
+    container_name: python-app
+    depends_on:
+      cluster-setup:
+        condition: service_completed_successfully
+    environment:
+      - MONGO_HOST=mongos
+      - MONGO_PORT=27017
+networks:
+  default:
+    name: mongo-sharding-network
