@@ -1,0 +1,126 @@
+services:
+  redis-master1:
+    image: redis:7
+    container_name: redis-master1
+    command: redis-server --port 6379 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    ports:
+      - "6379:6379"
+      - "16379:16379"
+    networks:
+      - redis-cluster-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-master2:
+    image: redis:7
+    container_name: redis-master2
+    command: redis-server --port 6380 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    ports:
+      - "6380:6380"
+      - "16380:16380"
+    networks:
+      - redis-cluster-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6380", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-master3:
+    image: redis:7
+    container_name: redis-master3
+    command: redis-server --port 6381 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    ports:
+      - "6381:6381"
+      - "16381:16381"
+    networks:
+      - redis-cluster-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6381", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-replica1:
+    image: redis:7
+    container_name: redis-replica1
+    command: redis-server --port 6379 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    networks:
+      - redis-cluster-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-replica2:
+    image: redis:7
+    container_name: redis-replica2
+    command: redis-server --port 6380 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    networks:
+      - redis-cluster-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6380", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-replica3:
+    image: redis:7
+    container_name: redis-replica3
+    command: redis-server --port 6381 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    networks:
+      - redis-cluster-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6381", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-cluster-init:
+    image: redis:7
+    container_name: redis-cluster-init
+    networks:
+      - redis-cluster-net
+    depends_on:
+      redis-master1: { condition: service_healthy }
+      redis-master2: { condition: service_healthy }
+      redis-master3: { condition: service_healthy }
+      redis-replica1: { condition: service_healthy }
+      redis-replica2: { condition: service_healthy }
+      redis-replica3: { condition: service_healthy }
+    command: >
+      sh -c "echo 'yes' | redis-cli --cluster create 
+      redis-master1:6379 redis-master2:6380 redis-master3:6381 
+      redis-replica1:6379 redis-replica2:6380 redis-replica3:6381 
+      --cluster-replicas 1 && 
+      until [ \"\$(redis-cli -h redis-master1 -p 6379 cluster info | grep cluster_state:ok)\" ]; do 
+        sleep 1; 
+      done"
+    healthcheck:
+      test: ["CMD", "sh", "-c", "redis-cli -h redis-master1 -p 6379 cluster info | grep cluster_state:ok"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  # TU NUEVA APLICACIÓN DE PYTHON
+  python-app:
+    build: .
+    container_name: python-app
+    networks:
+      - redis-cluster-net
+    volumes:
+      - .:/app
+    depends_on:
+      redis-cluster-init: { condition: service_completed_successfully }
+    # Esto mantiene el contenedor vivo si tu script termina rápido
+    tty: true 
+    stdin_open: true
+    command: python RedisShardingTest.py
+
+networks:
+  redis-cluster-net:
+    driver: bridge

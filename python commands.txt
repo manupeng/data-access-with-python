@@ -1,0 +1,4 @@
+update dependencies in the requirements file
+pip freeze > requirements.txt
+activate the environment
+.venv\Scripts\activate

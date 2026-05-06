@@ -1,0 +1,4 @@
+dnspython==2.8.0
+mysql-connector-python==9.6.0
+pymongo==4.17.0
+redis==7.4.0

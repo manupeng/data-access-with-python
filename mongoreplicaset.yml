@@ -1,0 +1,71 @@
+services:
+  # --- MongoDB nodes and mongo-init remain exactly the same as before ---
+  mongo1:
+    image: mongo:7.0
+    container_name: mongo1
+    command: ["--replSet", "myReplicaSet", "--bind_ip_all", "--port", "27018"]
+    ports:
+      - "27018:27018"
+    healthcheck:
+      test: echo "db.runCommand('ping').ok" | mongosh localhost:27018/test --quiet
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mongo2:
+    image: mongo:7.0
+    container_name: mongo2
+    command: ["--replSet", "myReplicaSet", "--bind_ip_all", "--port", "27019"]
+    ports:
+      - "27019:27019"
+
+  mongo3:
+    image: mongo:7.0
+    container_name: mongo3
+    command: ["--replSet", "myReplicaSet", "--bind_ip_all", "--port", "27020"]
+    ports:
+      - "27020:27020"
+
+  mongo-init:
+    image: mongo:7.0
+    container_name: mongo-init
+    depends_on:
+      mongo1:
+        condition: service_healthy
+    entrypoint: >
+      bash -c "
+      echo '--- Initiating Replica Set ---';
+      mongosh --host mongo1:27018 --eval '
+        rs.initiate({
+          _id: \"myReplicaSet\",
+          members: [
+            {_id: 0, host: \"mongo1:27018\"},
+            {_id: 1, host: \"mongo2:27019\"},
+            {_id: 2, host: \"mongo3:27020\"}
+          ]
+        })
+      ';
+
+      echo '--- Waiting for Primary Election ---';
+      until mongosh --host mongo1:27018 --quiet --eval 'db.isMaster().ismaster' | grep -q 'true'; do
+        echo 'Election in progress...';
+        sleep 2;
+      done;
+
+      echo '--- Cluster is Ready! ---';
+      "
+    
+  # --- YOUR NEW PYTHON APPLICATION ---
+  python-app:
+    build: .
+    container_name: python-data-service
+    environment:
+      # PyMongo uses the same connection string format
+      - MONGO_URI=mongodb://mongo1:27018,mongo2:27019,mongo3:27020/testDB?replicaSet=myReplicaSet
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+
+networks:
+  default:
+    name: mongo-networks

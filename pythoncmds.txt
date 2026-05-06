@@ -1,0 +1,12 @@
+# 0 create an environment for a python project
+python -m venv .venv
+# 1. Activa el entorno virtual
+.\.venv\Scripts\activate
+# 2. Ejecuta tu script
+python main.py
+
+install a library from terminal inside a specific environment
+pip install mysql-connector-Python
+python -m pip install mysql-connector-python
+python -m pip install mysql-connector-python
+(Usar python -m asegura que se instale exactamente en el Python que responde al comando python).
